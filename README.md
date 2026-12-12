@@ -28,3 +28,7 @@ This is retrospective research and is not validated for clinical use. The origin
 ## Source and reproducibility
 
 src/ contains the data-processing, TMT, agent and reasoning implementation; configs/ contains parameters; scripts/ contains workflow steps. The published code does not contain study data or pretrained weights. The exact results depend on dataset versions, preprocessing and the execution environment.
+
+## Archived software version
+
+Version v0.1.1 is archived on Zenodo: https://doi.org/10.5281/zenodo.25132123. The repository may change after this release; cite the archived version for reproducibility.
