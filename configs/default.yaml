@@ -1,0 +1,163 @@
+# =====================================================================================
+# A Temporal Multimodal Transformer–Agentic Generative AI Framework for Evidence-Aware
+# Clinical Reasoning and Early Acute Coronary Syndrome Risk Assessment
+# -------------------------------------------------------------------------------------
+# Single source of truth for every path, hyper-parameter, seed and split.
+# Derived from docs/01_COHORT_AND_LABELS.md, docs/02_MODEL_SPEC.md and
+# docs/03_EXPERIMENTS_AND_STATISTICS.md. Items marked VERIFY are listed in README "TODO".
+# Override any value on the command line:  --set train.max_epochs=10 --set project.run_tag=test
+# =====================================================================================
+
+project:
+  title: "A Temporal Multimodal Transformer–Agentic Generative AI Framework for Evidence-Aware Clinical Reasoning and Early Acute Coronary Syndrome Risk Assessment"
+  run_tag: main            # outputs go to <dir>/<run_tag>/ ; the smoke test uses run_tag=smoke
+  seeds: [11, 23, 37, 51, 73]
+
+paths:
+  root: ~/vault/Sabzevari  # project root on the server (persistent)
+  raw_ecg: data/raw/mimic-iv-ecg          # record_list.csv, machine_measurements.csv, SHA256SUMS.txt, files/
+  raw_hosp: data/raw/mimic-iv/hosp        # MIMIC-IV v3.1 hosp/*.csv.gz        (VERIFY folder after download)
+  raw_ed: data/raw/mimic-iv-ed/ed         # MIMIC-IV-ED v2.2 ed/*.csv.gz       (VERIFY folder after download)
+  processed: data/processed
+  results: results
+  logs: logs
+  checkpoints: checkpoints
+
+compute:
+  n_workers: 32            # CPU server: 32 cores
+  device: auto             # auto | cuda | cpu
+
+cohort:
+  definition: primary      # primary = chest-pain complaint OR early troponin ; broad = broad complaint regex OR early troponin
+  min_age: 18
+  index_ecg_window_min: [-30, 120]      # index ECG relative to ED arrival (minutes)
+  chest_pain_regex: "(chest pain|\\bcp\\b|chest pressure|chest tightness|angina|chest discomfort)"
+  broad_regex: "(chest pain|\\bcp\\b|chest pressure|chest tightness|angina|chest discomfort|epigastric|jaw pain|dyspnea|\\bsob\\b|shortness of breath|syncope|palpitations|diaphoresis)"
+  include_if_troponin_within_h: 3
+  dedup_hours: 6
+  prior_ecg_lookback_years: 5
+  max_subjects: null       # null = all ; smoke test sets 500
+  horizons:                # prediction times
+    T0: {ref: index_ecg, offset_min: 5}
+    T1: {ref: ed_intime, offset_min: 60}
+    T3: {ref: ed_intime, offset_min: 180}
+
+labels:                    # ICD codes are stored WITHOUT dots in MIMIC
+  acs_icd10_prefixes: ["I210", "I211", "I212", "I213", "I214", "I219", "I22", "I240", "I248", "I249", "I200"]
+  acs_icd9_codes: ["41000","41001","41010","41011","41020","41021","41030","41031","41040","41041","41050","41051","41060","41061","41070","41071","41080","41081","41090","41091","4111","41181","41189"]
+  type2_mi_icd10: ["I21A1", "I21A9"]
+  stemi_icd10_prefixes: ["I210", "I211", "I212", "I213"]
+  stemi_icd9_codes: ["41001","41011","41021","41031","41041","41051","41061"]
+  mi_icd10_prefixes: ["I21", "I22"]                 # used for "new MI admission" in 30-day MACE
+  mi_icd9_prefixes: ["410"]
+  mace_days: 30
+  pci_cabg_icd10pcs_prefixes: ["0270", "0271", "0272", "0273", "0210", "0211", "0212", "0213"]   # VERIFY
+  pci_cabg_icd9_prefixes: ["0066", "360", "361"]                                                 # VERIFY
+
+comorbidities:             # prior encounters only (discharged / left ED before index arrival). VERIFY code lists.
+  hypertension:   {icd10: ["I10", "I11", "I12", "I13", "I15", "I16"], icd9: ["401", "402", "403", "404", "405"]}
+  diabetes:       {icd10: ["E08", "E09", "E10", "E11", "E13"], icd9: ["250"]}
+  dyslipidaemia:  {icd10: ["E78"], icd9: ["272"]}
+  prior_mi:       {icd10: ["I21", "I22", "I252"], icd9: ["410", "412"]}
+  cad:            {icd10: ["I25"], icd9: ["414"]}
+  prior_pci_cabg: {icd10: ["Z955", "Z951", "Z9861"], icd9: ["V4581", "V4582"]}
+  heart_failure:  {icd10: ["I50"], icd9: ["428"]}
+  atrial_fib:     {icd10: ["I48"], icd9: ["42731", "42732"]}
+  ckd:            {icd10: ["N18"], icd9: ["585"]}
+  stroke_tia:     {icd10: ["I63", "G45"], icd9: ["433", "434", "435"]}
+  pad:            {icd10: ["I739", "I70"], icd9: ["4439", "440"]}
+  smoking:        {icd10: ["F17", "Z720", "Z87891"], icd9: ["3051", "V1582"]}
+
+medications:               # ed.medrecon name regex groups (charttime <= T)
+  antiplatelet: "(aspirin|clopidogrel|ticagrelor|prasugrel|plavix|brilinta|effient)"
+  anticoagulant: "(warfarin|apixaban|rivaroxaban|dabigatran|edoxaban|enoxaparin|eliquis|xarelto|coumadin|pradaxa)"
+  statin: "(atorvastatin|simvastatin|rosuvastatin|pravastatin|lovastatin|pitavastatin|lipitor|crestor|zocor)"
+  beta_blocker: "(metoprolol|atenolol|carvedilol|propranolol|bisoprolol|labetalol|nebivolol|nadolol)"
+  nitrate: "(nitroglycerin|isosorbide)"
+  acei_arb: "(\\w+pril\\b|\\w+sartan\\b)"
+  insulin: "(insulin)"
+  oral_antidiabetic: "(metformin|glipizide|glyburide|glimepiride|sitagliptin|linagliptin|empagliflozin|dapagliflozin|canagliflozin|pioglitazone)"
+
+labs:                      # hosp.labevents itemids — VERIFY with d_labitems (step 00 prints the matching labels)
+  items:
+    troponin_t: [51003]
+    ck_mb: [50911]
+    creatinine: [50912]
+    potassium: [50971]
+    sodium: [50983]
+    glucose: [50931]
+    hemoglobin: [51222]
+    wbc: [51301]
+    platelets: [51265]
+    ntprobnp: [50963]
+    d_dimer: [50915]
+    lactate: [50813]
+    inr: [51237]
+  availability_column: storetime          # result availability (NOT charttime) -> leakage rule
+  history_lookback_days: 365
+  max_events: 64
+  log_transform: true                     # signed log1p before robust scaling
+
+vitals:                    # ed.vitalsign items used as time-stamped event tokens
+  items: [temperature, heartrate, resprate, o2sat, sbp, dbp]
+
+ecg:
+  fs_in: 500
+  fs_target: 250
+  n_samples: 2500          # 10 s at 250 Hz
+  leads: [I, II, III, aVR, aVL, aVF, V1, V2, V3, V4, V5, V6]
+  bandpass_hz: [0.5, 40.0]
+  filter_order: 3
+  clip_sd: 10
+  shard_size: 20000        # ECGs per HDF5 shard
+  qc: {flat_std_mv: 0.001, flat_window_s: 2.0, saturation_frac: 0.05, max_abs_mv: 10.0, max_abs_quantile: 0.999}
+  measurement_missing_sentinel: 29999     # VERIFY: value used for missing machine measurements
+  max_ecgs: 4              # index + repeat (<= T) + prior ECGs per stay
+  max_prior: 3
+
+splits:
+  temporal_holdout_group: "2017 - 2019"   # VERIFY exact string in patients.anchor_year_group
+  fractions: {train: 0.60, val: 0.10, select: 0.10, calib: 0.05, test: 0.15}
+  seed: 2026
+
+model:
+  d_model: 256
+  n_layers: 4
+  n_heads: 8
+  ff_mult: 4
+  dropout: 0.1
+  ecg_patch_tokens: 32
+  ecg_channels: [64, 128, 256, 256]
+  time_encoding: time2vec   # time2vec | none (ablation "no_time")
+  modality_dropout: 0.25
+  aux_loss_weight: 0.5
+
+train:
+  label: label_acs         # label_acs (primary) | label_mace30 | label_acs_principal  (sensitivity analyses, use a new run_tag)
+  horizons: [T0, T1, T3]
+  variants: [main]          # main experiments; ablations below
+  ablation_horizon: T3
+  ablation_seeds: [11, 23, 37]
+  ablations: [no_time, no_cross, no_prior, no_moddrop, ecg_only, clin_only, lab_only, ecg_clin, ecg_lab, clin_lab]
+  run_ablations: true
+  loss: bce_weighted        # bce_weighted | focal
+  focal_gamma: 2.0
+  lr: 3.0e-4
+  weight_decay: 0.01
+  warmup_frac: 0.05
+  batch_size: 128
+  max_epochs: 40
+  patience: 5
+  grad_clip: 1.0
+  amp: bf16                 # bf16 | none
+  ecg_on_gpu: true          # keep cohort ECG tensor on the H200 (~10 GB)
+  augment: {amp_scale: 0.2, noise_sd: 0.05, lead_dropout: 0.1, max_shift: 50}
+
+eval:
+  bootstrap_n: 2000
+  ece_bins: 15
+  operating_points: {rule_out_sensitivity: 0.99, rule_in_specificity: 0.95}
+  dca_thresholds: [0.01, 0.30]
+  main_model: main          # variant name used as reference in comparisons
+  min_cell: 10              # suppress table cells with fewer patients
+  age_bands: [18, 45, 65, 80, 200]

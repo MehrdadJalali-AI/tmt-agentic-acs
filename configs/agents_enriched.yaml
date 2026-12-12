@@ -1,0 +1,8 @@
+# Proposal-aligned agent variant (proposal, Phase 3-4): every agent reads the cross-attention-ENRICHED modality
+# representation z_m of the full TMT (runs main_<T>_s<seed>), not a single-modality encoder.
+# Used together with configs/agents.yaml:  --extra-config configs/agents_enriched.yaml
+# Outputs go to results/<run_tag>/agents_enriched/ and data/processed/<run_tag>/agents_enriched/ (nothing is overwritten).
+agents:
+  out_dir: agents_enriched
+  source_variant: {ecg: main, clin: main, lab: main}
+  source_seeds: [11, 23, 37]

@@ -1,0 +1,23 @@
+# conda env create -p ~/vault/Sabzevari/env -f environment.yml
+# (or update the existing env:  conda env update -p ~/vault/Sabzevari/env -f environment.yml --prune)
+# PyTorch is installed from the official CUDA 12.4 wheel index (H200 needs CUDA >= 12; the same
+# env also runs on the CPU-only server, where torch falls back to CPU).
+name: acs-tmt
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy>=1.26
+  - pandas>=2.1
+  - pyarrow>=14
+  - scipy>=1.11
+  - scikit-learn>=1.4
+  - h5py>=3.10
+  - tqdm
+  - pyyaml
+  - matplotlib>=3.8      # figures for the manuscript (added; not in the original list)
+  - pip
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu124
+      - torch>=2.4
+      - wfdb>=4.1

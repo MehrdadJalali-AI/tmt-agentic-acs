@@ -1,0 +1,56 @@
+# Agent + evidence-aware reasoning layer (docs/02_MODEL_SPEC.md §5–7, docs/03 E4–E6, E10).
+# Loaded automatically by scripts 05 and 30–40 on top of configs/default.yaml.
+
+agents:
+  out_dir: agents                    # results/<run_tag>/<out_dir>/ ; the add-on smoke test uses agents_smoke
+  horizons: [T0, T1, T3]
+  # Predictive cores need MODALITY-SPECIFIC embeddings. In the full TMT, cross-attention mixes the
+  # modalities (all three auxiliary heads reach the same AUROC), so the agents use the single-modality
+  # TMT runs (ecg_only / clin_only / lab_only). Script 30 trains the missing T0/T1 runs.
+  source_variant: {ecg: ecg_only, clin: clin_only, lab: lab_only}
+  source_seeds: [11, 23, 37]
+  tmt_reference: main               # full TMT used as reference and in fusion variant F3
+  fit_split: train                  # split the heads are fitted on (alternative: select, see README)
+  early_stop_split: select
+  calib_split: calib
+  heads: [deep_ensemble, mlp, mc_dropout, logreg, gbm]   # E4 comparison; deep_ensemble is the default core
+  e4_horizon: T3                    # full head x input comparison only at this horizon (saves GPU time)
+  inputs: [z_tools, z_only, tools_only]                    # E4 with / without tool features
+  default_head: deep_ensemble
+  default_inputs: z_tools
+  deep_ensemble: {n_members: 5, hidden: 128, n_layers: 2, dropout: 0.2, lr: 1.0e-3, weight_decay: 1.0e-4,
+                  batch_size: 256, max_epochs: 100, patience: 10}
+  mc_dropout_passes: 30
+  limit_stays: null                 # smoke test: e.g. 3000
+
+ecg_tools:                          # deterministic ECG measurements from the RAW waveform (mV)
+  bandpass_hz: [0.5, 40.0]
+  min_beats: 3
+  beat_window_ms: [-250, 450]
+  baseline_window_ms: [-110, -70]   # PR segment relative to the QRS fiducial
+  default_qrs_ms: 100
+  st_offset_ms: 60                  # ST measured at J + 60 ms
+  ste_mv: {default: 0.10, v2v3_men_ge40: 0.20, v2v3_men_lt40: 0.25, v2v3_women: 0.15}   # 4th UDMI
+  std_mv: 0.05
+  statement_regex:
+    lbbb_or_paced: "(left bundle branch block|lbbb|paced|pacing|pacemaker)"
+    st_elevation_text: "(st elev|injury|acute mi|stemi|acute infarct)"
+  limit: null
+
+fusion:
+  variants: [agents_stack, agents_gated, agents_plus_tmt, tmt_only]
+  default: agents_plus_tmt
+  deferral_coverage: 0.90
+
+reasoning:
+  horizon: T3                       # horizon at which explanations are generated and evaluated
+  backend: openai_compatible        # vLLM or Ollama local server (OpenAI-compatible /v1 API)
+  endpoint: http://127.0.0.1:8000/v1
+  model: Qwen/Qwen2.5-7B-Instruct
+  temperature: 0.0
+  max_tokens: 900
+  max_retries: 1
+  timeout_s: 120
+  sample_size: 500                  # stratified TP/FP/TN/FN sample per evaluated split
+  kb_path: src/acsrisk/reasoning/kb/guideline_statements.jsonl
+  numeric_tolerance: 0.05

@@ -1,0 +1,16 @@
+# Smoke test: the whole pipeline on ~500 real patients in < 30 minutes.
+# Merged on top of default.yaml by scripts/smoke_test.sh (outputs go to */smoke/).
+project:
+  run_tag: smoke
+  seeds: [11]
+cohort:
+  max_subjects: 500
+train:
+  horizons: [T3]
+  run_ablations: false
+  max_epochs: 2
+  patience: 2
+  batch_size: 64
+  ecg_on_gpu: false
+eval:
+  bootstrap_n: 100
